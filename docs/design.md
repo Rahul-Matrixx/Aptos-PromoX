@@ -1,44 +1,54 @@
-# Aptos Promotion and Pricing Engine — Design
+# Aptos PromoX (P3) — Design Document
 
-## 1. Problem and architecture
+## 1. Problem, Assumptions & Architecture
 
-P3 prices a basket against a published, versioned set of promotions. It must find the least payable total while enforcing unit use, exclusivity groups, eligibility, and deterministic tie breaking. The HTTP layer validates requests; the pricing service compiles JSON rules into immutable snapshots; the optimizer searches promotion combinations; persistence records promotion versions, quotes, and redemption claims.
+Aptos PromoX extends the **Aptos Promotion and Pricing Engine (P3)** into a full-stack ecommerce platform. It finds the minimum payable basket total in integer minor units (paise) while enforcing unit consumption, exclusivity groups, eligibility, and deterministic tie-breaking, then exposes storefront, cart, checkout, order, return, and admin operations.
+
+**Assumptions:**
+- All monetary amounts use integer minor units (`paise`, 100 paise = ₹1.00); display formatting (`₹`) occurs only in the UI.
+- Orders confirm directly without an external payment capture gateway.
+- Published promotion snapshots are small enough to cache in-process per replica and refresh on `RULE_REFRESH_SECONDS` polling.
 
 ```mermaid
 flowchart LR
-  C[Client] --> A[FastAPI routes / Pydantic]
-  A --> P[Pricing and promotion services]
-  P --> S[Immutable compiled rule snapshot]
-  P --> O[Bounded branch and bound optimizer]
-  A --> D[(PostgreSQL / SQLAlchemy)]
-  P --> D
-  D --> V[Versioned rule-set snapshots]
-  D --> Q[Reproducible quote records]
-  D --> R[Unique redemption claims]
+  UI["React + Vite + Nginx"] --> API["FastAPI Routes / Pydantic 2"]
+  API --> AUTH["Auth (scrypt + JWT / X-API-Key)"]
+  API --> ORD["Catalog, Cart, Checkout & Returns"]
+  ORD --> PE["P3 Pricing Service & Branch-and-Bound Optimizer"]
+  API --> SNAP["Compiled Rule Snapshot Cache"]
+  API --> DB[("PostgreSQL 16 / SQLite")]
+  ORD --> DB
 ```
 
-## 2. Data model
+---
 
-Promotions are editable drafts with JSON configuration and lifecycle dates. Publishing locks the version counter, validates active promotions, and persists an immutable snapshot with a monotonically increasing version. Inactive draft promotions are excluded from published snapshots. Quotes retain the version and full request/response payload. Redemption rows have a database uniqueness constraint on customer, promotion, and claim window. SQLAlchemy uses PostgreSQL in Compose and SQLite for local tests.
+## 2. Data Model
 
-## 3. Best-price search
+- **P3 Pricing Core:** `promotions` (mutable drafts with JSON eligibility/discount and lifecycle dates), `rule_versions` (immutable monotonically versioned snapshots), `publish_lock` (row lock for serialization), `quotes` (persisted request/response pinned to `rule_version`), and `redemptions` (30-day claims with `UniqueConstraint(customer_id, promotion_id, window_key)`).
+- **PromoX Ecommerce Extensions:** `users` (normalized email, salted `scrypt` hash, `customer`/`admin` role, `visit_count`), `categories` (`slug` linked to rule eligibility), `products` (`sku`, `price_minor`, `stock_quantity`, `active`), `cart_items` (`UniqueConstraint(user_id, product_id)`), `orders` (unique `quote_id`, totals, applied/rejected snapshots, status), `order_items` (line/unit allocations), and `order_returns`. Schema evolution is managed via incremental Alembic migrations (`0001`–`0004`).
 
-Rules are compiled into candidate actions over stable cart-unit indexes. Candidate generation indexes cart units by SKU and category, so eligibility tests only intersect matching unit sets. For ungrouped single-unit discounts, only the best saving for each unit is retained; those offers are mutually exclusive on that unit and have no cross-unit group constraint. Equal savings use lower priority, then rule ID. Grouped single-unit candidates retain rule identity because one promotion may apply to several units while excluding other promotions in its group. Bundle and buy/get combinations remain intact.
+---
 
-The optimizer performs deterministic depth-first branch and bound, explores higher-saving actions first, rejects overlapping units and duplicate exclusivity groups, and compares equal-total solutions using sorted `(priority, rule ID, unit indexes)` descriptors. Its optimistic bound sums the maximum remaining saving per unconsumed unit plus an upper bound for order promotions. This is admissible but can still be loose for multi-unit offers. Search has configurable node and post-dominance candidate-action limits and fails with HTTP 503 rather than returning an unproven price. Worst-case complexity remains exponential in retained candidates (`O(2^C)`); the action/state limits bound work. The 30-line/500-rule fixture now retains 45 candidates and visits 92 search states.
+## 3. Best-Price Algorithm & Trade-Offs
 
-Order-threshold promotions are evaluated after item candidates so their threshold reflects the discounted subtotal. Their order saving is allocated to lines with deterministic largest remainder. Quote replay reads the original immutable rule version and stored request, so later edits/publications cannot affect the quote.
+Rules are compiled into priority-ordered `CompiledRuleSet` indexes by SKU, category, and unrestricted rules. Candidate generation expands eligible cart units, pruning dominated ungrouped single-unit offers while retaining grouped, `buy_x_get_y`, and `bundle` candidates to preserve global optimality.
 
-## 4. Consistency and concurrency
+The optimizer runs deterministic depth-first branch-and-bound, visiting higher-saving actions first and pruning with an admissible bound (`suffix_unit_max` over unconsumed units + order upper bound). Equal-total solutions are broken deterministically by sorted `(priority, rule_id, unit_indexes)`. Post-item `order_threshold` rules evaluate against the discounted subtotal and allocate savings via largest remainder. **Trade-off:** Exact optimization has worst-case `O(2^C)` complexity in retained candidates `C`; configurable `SEARCH_NODE_LIMIT` (`200000`) and `SEARCH_ACTION_LIMIT` (`800`) bound latency and fail closed with HTTP `503` rather than returning a suboptimal heuristic price.
 
-The active snapshot is compiled into priority-ordered rules plus SKU/category indexes, then swapped under a process lock only after a complete version is loaded. Every pricing request pins one snapshot reference at its start. PostgreSQL is the source of truth; startup and refresh load a committed full version, never a partially published set. Publishing serializes version allocation with a transaction and row lock. A replica refreshes by version polling; a request already in flight may finish on its pinned old version and always records that version. If the database is unavailable, quote persistence fails and the request cannot complete, although the in-memory snapshot remains intact for recovery.
+---
 
-Redemption claims are inserted inside a transaction under a unique database constraint, which arbitrates across replicas. A duplicate claim becomes a conflict response. Claims have `reserved`, `redeemed`, and `released` states plus expiry. Failed/abandoned orders can release a reservation; a cleanup task may release expired reservations. The application endpoint permits explicit release/finalization for integration.
+## 4. Data Consistency & Failure Handling
 
-## 5. Failure recovery and trade-offs
+- **Publishing & Snapshot Pinning:** `POST /promotions/publish` acquires a PostgreSQL advisory transaction lock and `PublishLock` row lock to emit sequential immutable versions. Each quote pins one snapshot reference at entry.
+- **Checkout & Stock Concurrency:** `checkout_cart` locks product rows in sorted `product_id` order using `.with_for_update(of=Product)` (avoiding PostgreSQL's `FOR UPDATE` restriction on `LEFT OUTER JOIN categories`), verifies active status, stock, and optional `quote_id` freshness, claims `once_per_30_days` redemptions under advisory locks, deducts stock, increments `visit_count`, records the order, and clears the cart atomically.
+- **Partial Returns:** Sequential returns compute `calculate_partial_return(quote.response, next) - calculate_partial_return(quote.response, prev)` so refunds preserve BOGO free-unit and largest-remainder allocations.
+- **Failure Scenarios:** Stale quotes, insufficient stock, or duplicate 30-day claims roll back cleanly with HTTP `409`. Unconfigured `PROMOTION_ADMIN_API_KEY` fails promotion mutations closed (`503`). Database unavailability blocks quote/order persistence while keeping the read snapshot intact.
 
-Invalid promotion drafts fail validation and do not affect the published snapshot. A failed publish rolls back completely. If refresh fails, the last complete in-memory snapshot remains intact; requests that cannot persist quotes fail until database access recovers. If the optimizer reaches its configured node or action cap, pricing fails closed with 503 rather than silently returning a possibly suboptimal price. PostgreSQL is required for cross-replica redemption guarantees; SQLite is intended for development/tests only. The design intentionally omits payment capture, order management, an admin authentication system, automatic distributed cache invalidation, and a production benchmark environment because those are outside the assessment's pricing core.
+---
 
-## 6. Performance
+## 5. Deliberately Excluded Functionality
 
-The 30-line/500-rule target sample retains 45 candidates and visits 92 optimizer states. Profiling found singleton candidate checks in `_actions` dominate pricing; the quote route also used to query redemptions and rebuild the compiled rules even when the published snapshot had no once-per-30-days offers. Those unnecessary queries and recompilation are now skipped, and dominated singleton offers avoid allocating temporary actions. Direct in-process pricing over 150 iterations measured p50 4.64 ms, p95 6.53 ms, and p99 12.91 ms. The latest 200-request API run, with two PostgreSQL-backed replicas and two Uvicorn workers per replica, completed with 0% errors at 44.00 achieved RPS; API p50 was 393.18 ms, p95 681.19 ms, and p99 774.93 ms. The 200 RPS / p95 below 50 ms target is not met. Quote persistence and Python candidate generation remain the main measured per-request costs; concurrency queueing on the Docker Desktop host adds substantial latency.
+- Real payment gateway capture/settlement and tax/shipping rate engines.
+- Automated background worker to expire `once_per_30_days` reservations (expired holds are released lazily on the next reservation attempt).
+- Server-side SQL analytics aggregation (`GET /api/admin/analytics`) and customer directory (`GET /api/admin/customers`) endpoints.
+- Distributed cache invalidation (replicas poll `rule_versions` every `RULE_REFRESH_SECONDS`).

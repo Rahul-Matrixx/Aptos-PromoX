@@ -63,29 +63,58 @@ def _relevant_rules(rules: list[dict] | CompiledRuleSet, request: dict):
             (not (r.get("eligibility") or {}).get("categories") or bool(categories.intersection((r.get("eligibility") or {}).get("categories", []))))]
 
 
-def _matches(rule: dict, cart: list[dict], request: dict) -> list[int]:
+def _cart_indexes(cart: list[dict]) -> tuple[dict[str, set[int]], dict[str, set[int]]]:
+    by_sku: dict[str, set[int]] = {}
+    by_category: dict[str, set[int]] = {}
+    for i, unit in enumerate(cart):
+        by_sku.setdefault(unit["sku"], set()).add(i)
+        by_category.setdefault(unit["category"], set()).add(i)
+    return by_sku, by_category
+
+
+def _matches(rule: dict, cart: list[dict], request: dict,
+             indexes: tuple[dict[str, set[int]], dict[str, set[int]]] | None = None,
+             now: datetime | None = None) -> list[int]:
     eligibility = rule.get("eligibility") or {}
-    wanted_skus = set(eligibility.get("skus", []))
-    wanted_categories = set(eligibility.get("categories", []))
+    wanted_skus = eligibility.get("skus", ())
+    wanted_categories = eligibility.get("categories", ())
     if eligibility.get("customer_ids") and request.get("customer_id") not in eligibility["customer_ids"]:
         return []
     if rule["promotion_type"] == "nth_visit":
         if request.get("visit_number") != (rule.get("discount") or {}).get("visit_number"):
             return []
-    now = datetime.now(timezone.utc)
-    for key, check in (("starts_at", lambda dt: now >= dt), ("ends_at", lambda dt: now < dt)):
-        value = rule.get(key)
-        if value:
-            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            if not check(dt):
-                return []
-    out = []
-    for i, unit in enumerate(cart):
-        if (not wanted_skus or unit["sku"] in wanted_skus) and (not wanted_categories or unit["category"] in wanted_categories):
-            out.append(i)
-    return out
+    if rule.get("starts_at") or rule.get("ends_at"):
+        now = now or datetime.now(timezone.utc)
+        for key, is_valid in (("starts_at", now.__ge__), ("ends_at", now.__lt__)):
+            value = rule.get(key)
+            if value:
+                dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                if not is_valid(dt):
+                    return []
+    if indexes is None:
+        indexes = _cart_indexes(cart)
+    by_sku, by_category = indexes
+    if not wanted_skus and not wanted_categories:
+        return list(range(len(cart)))
+    if len(wanted_skus) == 1:
+        sku_units = by_sku.get(wanted_skus[0], set())
+    elif wanted_skus:
+        sku_units = set().union(*(by_sku.get(sku, set()) for sku in wanted_skus))
+    else:
+        sku_units = None
+    if len(wanted_categories) == 1:
+        category_units = by_category.get(wanted_categories[0], set())
+    elif wanted_categories:
+        category_units = set().union(*(by_category.get(category, set()) for category in wanted_categories))
+    else:
+        category_units = None
+    if sku_units is None:
+        return sorted(category_units)
+    if category_units is None:
+        return sorted(sku_units)
+    return sorted(sku_units & category_units)
 
 
 def _discount(rule: dict, unit: dict, config: dict) -> int:
@@ -111,12 +140,46 @@ def _allocate(amount: int, line_values: list[int]) -> list[int]:
     return floors
 
 
-def _actions(rules: list[dict], cart: list[dict], request: dict) -> tuple[list[Action], list[dict]]:
+def _actions(rules: list[dict], cart: list[dict], request: dict,
+             action_limit: int = 800) -> tuple[list[Action], list[dict], list[dict]]:
     actions: list[Action] = []
     ineligible = []
+    dominated_by_rule: dict[str, dict] = {}
+    indexes = _cart_indexes(cart)
+    now = datetime.now(timezone.utc)
+    best_single: dict[tuple[int, str | None, str | None], Action] = {}
+
+    def add_single(rule: dict, unit_i: int, saving: int) -> None:
+        group = rule.get("exclusivity_group")
+        # Un-grouped offers only compete for this unit. Within an exclusivity
+        # group, retain each rule because one rule can win on several units.
+        key = (unit_i, group, rule["id"] if group else None)
+        previous = best_single.get(key)
+        if previous is None:
+            best_single[key] = Action(rule, (unit_i,), ((unit_i, saving),), saving)
+            if len(actions) + len(best_single) > action_limit:
+                raise SearchLimitExceeded(f"pricing exceeded {action_limit} retained candidate actions during generation")
+            return
+        previous_rank = (-previous.total_saving, previous.rule.get("priority", 100), previous.rule["id"])
+        candidate_rank = (-saving, rule.get("priority", 100), rule["id"])
+        if candidate_rank < previous_rank:
+            reason = "priority_tie_break" if saving == previous.total_saving else "worse_total"
+            dominated_by_rule.setdefault(previous.rule["id"], {"rule": previous.rule["id"], "reason": reason})
+            best_single[key] = Action(rule, (unit_i,), ((unit_i, saving),), saving)
+        else:
+            reason = "priority_tie_break" if saving == previous.total_saving else "worse_total"
+            dominated_by_rule.setdefault(rule["id"], {"rule": rule["id"], "reason": reason})
+        if len(actions) + len(best_single) > action_limit:
+            raise SearchLimitExceeded(f"pricing exceeded {action_limit} retained candidate actions during generation")
+
+    def add_multi(action: Action) -> None:
+        actions.append(action)
+        if len(actions) + len(best_single) > action_limit:
+            raise SearchLimitExceeded(f"pricing exceeded {action_limit} retained candidate actions during generation")
+
     for rule in sorted((r for r in rules if r.get("active", True)), key=lambda r: (r.get("priority", 100), r["id"])):
         kind, cfg = rule["promotion_type"], rule.get("discount") or {}
-        eligible = _matches(rule, cart, request)
+        eligible = _matches(rule, cart, request, indexes, now)
         if not eligible:
             ineligible.append({"rule": rule["id"], "reason": "ineligible"})
             continue
@@ -124,7 +187,7 @@ def _actions(rules: list[dict], cart: list[dict], request: dict) -> tuple[list[A
             for idx in eligible:
                 saving = _discount(rule, cart[idx], cfg)
                 if saving:
-                    actions.append(Action(rule, (idx,), ((idx, saving),), saving))
+                    add_single(rule, idx, saving)
         elif kind == "buy_x_get_y":
             buy_count = cfg.get("buy_quantity", 0)
             free_count = cfg.get("get_quantity", 1)
@@ -140,7 +203,7 @@ def _actions(rules: list[dict], cart: list[dict], request: dict) -> tuple[list[A
                     saving = sum(cart[i]["price"] for i in saving_units)
                     if saving:
                         units = tuple(sorted((*buyset, *giftset)))
-                        actions.append(Action(rule, units, tuple((i, cart[i]["price"]) for i in saving_units), saving))
+                        add_multi(Action(rule, units, tuple((i, cart[i]["price"]) for i in saving_units), saving))
         elif kind == "bundle":
             count = cfg.get("quantity", 0)
             if count > 0:
@@ -149,10 +212,13 @@ def _actions(rules: list[dict], cart: list[dict], request: dict) -> tuple[list[A
                     saving = max(0, sum(prices) - cfg.get("bundle_price_minor", 0))
                     alloc = _allocate(saving, prices)
                     if saving:
-                        actions.append(Action(rule, tuple(sorted(group)), tuple((i, d) for i, d in zip(group, alloc) if d), saving))
+                        add_multi(Action(rule, tuple(sorted(group)), tuple((i, d) for i, d in zip(group, alloc) if d), saving))
         # Order threshold rules are applied to the post-item subtotal below.
-    actions.sort(key=lambda a: (a.rule.get("priority", 100), a.rule["id"], a.units))
-    return actions, ineligible
+    actions.extend(best_single.values())
+    # High-value actions first produce a strong incumbent early. Exact ties
+    # are resolved separately by the solution signature in the optimizer.
+    actions.sort(key=lambda a: (-a.total_saving, a.rule.get("priority", 100), a.rule["id"], a.units))
+    return actions, ineligible, list(dominated_by_rule.values())
 
 
 def price_cart(rules: list[dict] | CompiledRuleSet, request: dict, node_limit: int = 200000, action_limit: int = 800) -> dict[str, Any]:
@@ -168,28 +234,47 @@ def price_cart(rules: list[dict] | CompiledRuleSet, request: dict, node_limit: i
             line_ids.append(unit_id)
     original = sum(u["price"] for u in cart)
     rule_list = list(rules.rules) if isinstance(rules, CompiledRuleSet) else rules
-    actions, ineligible = _actions(rule_list, cart, request)
     order_rules = sorted((r for r in rule_list if r.get("active", True) and r["promotion_type"] == "order_threshold"), key=lambda r: (r.get("priority", 100), r["id"]))
+    if len(order_rules) > action_limit:
+        raise SearchLimitExceeded(f"pricing generated {len(order_rules)} order actions; limit is {action_limit}")
+    actions, ineligible, dominated = _actions(rule_list, cart, request, action_limit - len(order_rules))
+    unit_indexes = _cart_indexes(cart)
+    quote_time = datetime.now(timezone.utc)
+    eligible_order_ids = {rule["id"] for rule in order_rules if _matches(rule, cart, request, unit_indexes, quote_time)}
     if len(actions) + len(order_rules) > action_limit:
         raise SearchLimitExceeded(f"pricing generated {len(actions) + len(order_rules)} candidate actions; limit is {action_limit}")
     order_upper = sum(min(original, (r.get("discount") or {}).get("amount_minor", original * (r.get("discount") or {}).get("percent", 0) // 100)) for r in order_rules)
-    suffix = [0] * (len(actions) + 1)
+    # Admissible bound: for each not-yet-consumed cart unit, add its highest
+    # remaining per-unit discount. This accounts for overlap and is much
+    # tighter than summing every candidate's savings.
+    suffix_unit_max = [[0] * len(cart) for _ in range(len(actions) + 1)]
     for i in range(len(actions) - 1, -1, -1):
-        suffix[i] = suffix[i + 1] + actions[i].total_saving
+        suffix_unit_max[i] = suffix_unit_max[i + 1].copy()
+        for unit_i, amount in actions[i].savings:
+            suffix_unit_max[i][unit_i] = max(suffix_unit_max[i][unit_i], amount)
     best_saving = -1
     best_selected: list[int] = []
     best_order_selected: list[tuple[dict, int, list[int]]] = []
+    best_signature: tuple | None = None
     nodes = 0
     selected: list[int] = []
     consumed: set[int] = set()
     group_owners: dict[str, str] = {}
 
+    def solution_signature(item_choices: list[int], order_choices: list[tuple[dict, int, list[int]]]) -> tuple:
+        descriptors = [(actions[i].rule.get("priority", 100), actions[i].rule["id"], actions[i].units) for i in item_choices]
+        descriptors.extend((rule.get("priority", 100), rule["id"], ()) for rule, _, _ in order_choices)
+        return tuple(sorted(descriptors))
+
+    def optimistic_total(pos: int, saving: int) -> int:
+        return saving + sum(value for unit_i, value in enumerate(suffix_unit_max[pos]) if unit_i not in consumed) + order_upper
+
     def visit(pos: int, saving: int):
-        nonlocal nodes, best_saving, best_selected, best_order_selected
+        nonlocal nodes, best_saving, best_selected, best_order_selected, best_signature
         nodes += 1
         if nodes > node_limit:
             raise SearchLimitExceeded(f"pricing search exceeded {node_limit} states")
-        if saving + suffix[pos] + order_upper <= best_saving:
+        if optimistic_total(pos, saving) < best_saving:
             return
         if pos == len(actions):
             picked_orders: list[tuple[dict, int, list[int]]] = []
@@ -200,19 +285,21 @@ def price_cart(rules: list[dict] | CompiledRuleSet, request: dict, node_limit: i
             item_subtotal = original - sum(item_discounts)
 
             def choose_order(order_pos: int, subtotal: int, discounts: list[int], chosen: list[tuple[dict, int, list[int]]], owners: dict[str, str], total: int):
-                nonlocal nodes, best_saving, best_selected, best_order_selected
+                nonlocal nodes, best_saving, best_selected, best_order_selected, best_signature
                 nodes += 1
                 if nodes > node_limit:
                     raise SearchLimitExceeded(f"pricing search exceeded {node_limit} states")
                 if order_pos == len(order_rules):
-                    if saving + total > best_saving:
+                    signature = solution_signature(selected, chosen)
+                    if saving + total > best_saving or (saving + total == best_saving and (best_signature is None or signature < best_signature)):
                         best_saving = saving + total
                         best_selected = selected.copy()
                         best_order_selected = chosen.copy()
+                        best_signature = signature
                     return
                 rule = order_rules[order_pos]
                 cfg = rule.get("discount") or {}
-                eligible = bool(_matches(rule, cart, request))
+                eligible = rule["id"] in eligible_order_ids
                 group = rule.get("exclusivity_group")
                 if eligible and subtotal >= cfg.get("threshold_minor", 0) and (not group or group not in owners):
                     current = [cart[i]["price"] - discounts[i] for i in range(len(cart))]
@@ -266,27 +353,32 @@ def price_cart(rules: list[dict] | CompiledRuleSet, request: dict, node_limit: i
         applied_ids.add(rule["id"])
     subtotal = original - sum(line_saving)
 
-    rejected = list(ineligible)
+    rejected = list(ineligible) + dominated
     selected_order_groups = {rule.get("exclusivity_group"): rule["id"] for rule, _, _ in best_order_selected if rule.get("exclusivity_group")}
     for rule in order_rules:
         if rule["id"] in applied_ids:
             continue
         group_owner = selected_order_groups.get(rule.get("exclusivity_group")) if rule.get("exclusivity_group") else None
-        reason = "exclusive_with" if group_owner else "worse_total" if _matches(rule, cart, request) else "ineligible"
+        reason = "exclusive_with" if group_owner else "worse_total" if rule["id"] in eligible_order_ids else "ineligible"
         rejected.append({"rule": rule["id"], "reason": reason})
+    selected_units = {unit_i for action_pos in best_selected for unit_i in actions[action_pos].units}
+    selected_rules = [actions[j].rule for j in best_selected] + [rule for rule, _, _ in best_order_selected]
     for action in actions:
         rid = action.rule["id"]
         if rid in applied_ids:
             continue
-        overlap = any(i in {j for selected_idx in best_selected for j in actions[selected_idx].units} for i in action.units)
-        selected_rules = [actions[j].rule for j in best_selected] + [rule for rule, _, _ in best_order_selected]
+        overlap = any(i in selected_units for i in action.units)
         same_group = action.rule.get("exclusivity_group") and any(
             ruleset.get("id") != rid and ruleset.get("exclusivity_group") == action.rule.get("exclusivity_group")
             for ruleset in selected_rules)
         reason = "exclusive_with" if same_group else "worse_total" if overlap else "priority_tie_break"
         rejected.append({"rule": rid, "reason": reason})
-    # Emit one rejection per rule, with deterministic first reason.
-    rejected = list({item["rule"]: item for item in reversed(rejected)}.values())
+    # Emit one rejection per rule, with stable order and first recorded reason.
+    rejection_by_rule = {}
+    for item in rejected:
+        if item["rule"] not in applied_ids:
+            rejection_by_rule.setdefault(item["rule"], item)
+    rejected = [rejection_by_rule[rule_id] for rule_id in sorted(rejection_by_rule)]
     original_by_line: dict[int, int] = {}
     discount_by_line: dict[int, int] = {}
     for i, unit in enumerate(cart):
@@ -296,7 +388,7 @@ def price_cart(rules: list[dict] | CompiledRuleSet, request: dict, node_limit: i
             "total_discount": original - subtotal, "applied": list(applied_by_rule.values()),
             "rejected": rejected,
             "line_allocations": [{"line": n, "quantity": sum(1 for u in cart if u["line"] == n), "original_minor": original_by_line[n], "discount_minor": discount_by_line.get(n, 0), "final_minor": original_by_line[n] - discount_by_line.get(n, 0), "units": [{"unit_id": u["id"], "original_minor": u["price"], "discount_minor": line_saving[i], "final_minor": u["price"] - line_saving[i]} for i, u in enumerate(cart) if u["line"] == n]} for n in sorted(original_by_line)],
-            "search_nodes": nodes}
+            "search_nodes": nodes, "candidate_actions": len(actions) + len(order_rules)}
 
 
 def calculate_partial_return(quote: dict, returned_quantities: dict[int, int]) -> int:

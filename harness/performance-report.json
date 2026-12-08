@@ -1,12 +1,25 @@
 {
-  "date": "2026-12-08",
-  "environment": "local Python 3.12, Uvicorn, SQLite; Docker unavailable",
   "cart_lines": 30,
-  "active_rules": 500,
-  "requests": 1,
-  "status_code": 503,
-  "latency_ms": 394.4,
-  "response": {
-    "detail": "pricing generated 2814 candidate actions; limit is 800"
-  }
+  "published_rule_version": 49,
+  "published_rule_count": 500,
+  "sent": 200,
+  "target_rps": 200.0,
+  "succeeded": 200,
+  "failed": 0,
+  "status_counts": {
+    "201": 200
+  },
+  "error_rate_percent": 0.0,
+  "p50_ms": 393.18,
+  "p95_ms": 681.19,
+  "p99_ms": 774.93,
+  "max_ms": 1109.97,
+  "elapsed_seconds": 4.546,
+  "achieved_rps": 44.0,
+  "candidate_actions_max": 45,
+  "search_nodes_max": 92,
+  "replicas": [
+    "http://127.0.0.1:8002",
+    "http://127.0.0.1:8003"
+  ]
 }

@@ -16,13 +16,32 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://p3:${POSTGRES_PASSWORD:-local-only-change-me}@db:5432/p3
+      PROMOTION_ADMIN_API_KEY: ${PROMOTION_ADMIN_API_KEY:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-me-jwt-secret}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000}
       SEARCH_NODE_LIMIT: ${SEARCH_NODE_LIMIT:-200000}
       SEARCH_ACTION_LIMIT: ${SEARCH_ACTION_LIMIT:-800}
       RULE_REFRESH_SECONDS: ${RULE_REFRESH_SECONDS:-5}
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     depends_on:
       db:
+        condition: service_healthy
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
         condition: service_healthy
 volumes:
   postgres_data:

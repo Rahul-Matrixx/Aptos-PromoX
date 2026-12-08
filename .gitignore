@@ -1,7 +1,17 @@
 .env
+.env.*
+!.env.example
 .venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+*.db
+*.sqlite*
 p3.db
 harness/generated_workload.json
+node_modules/
+dist/
+RahulKumar_P3/
+RahulKumar_P3.zip
+# TypeScript build cache
+*.tsbuildinfo

@@ -1,6 +1,12 @@
 .git
 .venv
+.env
 __pycache__
 .pytest_cache
 *.pyc
 p3.db
+frontend/node_modules
+frontend/dist
+RahulKumar_P3
+RahulKumar_P3.zip
+docs

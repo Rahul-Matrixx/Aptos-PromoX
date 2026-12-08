@@ -279,9 +279,10 @@ def price_cart(rules: list[dict] | CompiledRuleSet, request: dict, node_limit: i
         if rid in applied_ids:
             continue
         overlap = any(i in {j for selected_idx in best_selected for j in actions[selected_idx].units} for i in action.units)
+        selected_rules = [actions[j].rule for j in best_selected] + [rule for rule, _, _ in best_order_selected]
         same_group = action.rule.get("exclusivity_group") and any(
             ruleset.get("id") != rid and ruleset.get("exclusivity_group") == action.rule.get("exclusivity_group")
-            for ruleset in (actions[j].rule for j in best_selected))
+            for ruleset in selected_rules)
         reason = "exclusive_with" if same_group else "worse_total" if overlap else "priority_tie_break"
         rejected.append({"rule": rid, "reason": reason})
     # Emit one rejection per rule, with deterministic first reason.

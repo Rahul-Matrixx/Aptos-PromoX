@@ -20,7 +20,10 @@ from app.services.pricing import CompiledRuleSet, SearchLimitExceeded, compile_r
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as session:
-        if session.get(PublishLock, 1) is None:
+        if engine.dialect.name == "postgresql":
+            session.execute(text("INSERT INTO publish_lock (id) VALUES (1) ON CONFLICT (id) DO NOTHING"))
+            session.commit()
+        elif session.get(PublishLock, 1) is None:
             session.add(PublishLock(id=1))
             session.commit()
     yield

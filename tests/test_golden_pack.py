@@ -10,3 +10,5 @@ def test_authored_40_cart_pack():
     for case in cases:
         result = price_cart(case["rules"], {"customer_id": "golden", "lines": case["lines"]})
         assert result["final_total"] == case["expected_total"], case["name"]
+        if case["name"].startswith("greedy-failure-"):
+            assert case["greedy_total"] > case["expected_total"], case["name"]

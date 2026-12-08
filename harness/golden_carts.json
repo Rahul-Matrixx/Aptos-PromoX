@@ -1,0 +1,1290 @@
+[
+  {
+    "name": "aptos_shirt_cap_best-price",
+    "lines": [
+      {
+        "sku": "shirt",
+        "category": "clothing",
+        "quantity": 2,
+        "unit_price_minor": 2000
+      },
+      {
+        "sku": "cap",
+        "category": "accessory",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "X",
+        "promotion_type": "buy_x_get_y",
+        "priority": 10,
+        "eligibility": {},
+        "discount": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_skus": [
+            "shirt"
+          ],
+          "get_skus": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "promotion_type": "item_percentage",
+        "priority": 20,
+        "eligibility": {
+          "skus": [
+            "shirt"
+          ]
+        },
+        "discount": {
+          "percent": 40
+        }
+      }
+    ],
+    "expected_total": 3400
+  },
+  {
+    "name": "single-best-percentage",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 10000
+      }
+    ],
+    "rules": [
+      {
+        "id": "p10",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 10
+        }
+      },
+      {
+        "id": "p30",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 30
+        }
+      }
+    ],
+    "expected_total": 7000
+  },
+  {
+    "name": "fixed-vs-percent",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "fixed",
+        "promotion_type": "item_fixed",
+        "discount": {
+          "amount_minor": 300
+        }
+      },
+      {
+        "id": "pct",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 40
+        }
+      }
+    ],
+    "expected_total": 600
+  },
+  {
+    "name": "exclusive-equal-saving",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "first",
+        "promotion_type": "item_fixed",
+        "exclusivity_group": "g",
+        "priority": 1,
+        "discount": {
+          "amount_minor": 500
+        }
+      },
+      {
+        "id": "second",
+        "promotion_type": "item_fixed",
+        "exclusivity_group": "g",
+        "priority": 2,
+        "discount": {
+          "amount_minor": 500
+        }
+      }
+    ],
+    "expected_total": 500
+  },
+  {
+    "name": "three-independent-unit-deals",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      },
+      {
+        "sku": "b",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      },
+      {
+        "sku": "c",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "a",
+        "promotion_type": "item_fixed",
+        "eligibility": {
+          "skus": [
+            "a"
+          ]
+        },
+        "discount": {
+          "amount_minor": 900
+        }
+      },
+      {
+        "id": "b",
+        "promotion_type": "item_fixed",
+        "eligibility": {
+          "skus": [
+            "b"
+          ]
+        },
+        "discount": {
+          "amount_minor": 900
+        }
+      },
+      {
+        "id": "c",
+        "promotion_type": "item_fixed",
+        "eligibility": {
+          "skus": [
+            "c"
+          ]
+        },
+        "discount": {
+          "amount_minor": 900
+        }
+      }
+    ],
+    "expected_total": 300
+  },
+  {
+    "name": "bundle-vs-single",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      },
+      {
+        "sku": "b",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "bundle",
+        "promotion_type": "bundle",
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 200
+        }
+      },
+      {
+        "id": "a",
+        "promotion_type": "item_fixed",
+        "eligibility": {
+          "skus": [
+            "a"
+          ]
+        },
+        "discount": {
+          "amount_minor": 700
+        }
+      },
+      {
+        "id": "b",
+        "promotion_type": "item_fixed",
+        "eligibility": {
+          "skus": [
+            "b"
+          ]
+        },
+        "discount": {
+          "amount_minor": 700
+        }
+      }
+    ],
+    "expected_total": 200
+  },
+  {
+    "name": "category-wide-vs-item",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 2,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "cat",
+        "promotion_type": "category_percentage",
+        "eligibility": {
+          "categories": [
+            "c"
+          ]
+        },
+        "discount": {
+          "percent": 25
+        }
+      },
+      {
+        "id": "item",
+        "promotion_type": "item_fixed",
+        "eligibility": {
+          "skus": [
+            "a"
+          ]
+        },
+        "discount": {
+          "amount_minor": 400
+        }
+      }
+    ],
+    "expected_total": 1200
+  },
+  {
+    "name": "order-threshold",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 2,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "order",
+        "promotion_type": "order_threshold",
+        "discount": {
+          "threshold_minor": 1500,
+          "amount_minor": 300
+        }
+      }
+    ],
+    "expected_total": 1700
+  },
+  {
+    "name": "buy-get-vs-discount",
+    "lines": [
+      {
+        "sku": "a",
+        "category": "c",
+        "quantity": 2,
+        "unit_price_minor": 1000
+      },
+      {
+        "sku": "b",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 800
+      }
+    ],
+    "rules": [
+      {
+        "id": "bxgy",
+        "promotion_type": "buy_x_get_y",
+        "discount": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_skus": [
+            "a"
+          ],
+          "get_skus": [
+            "b"
+          ]
+        }
+      },
+      {
+        "id": "pct",
+        "promotion_type": "category_percentage",
+        "eligibility": {
+          "categories": [
+            "c"
+          ]
+        },
+        "discount": {
+          "percent": 30
+        }
+      }
+    ],
+    "expected_total": 1960
+  },
+  {
+    "name": "greedy-failure-1",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1000
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 1400
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 400
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 400
+        }
+      }
+    ],
+    "expected_total": 1200,
+    "greedy_total": 1400
+  },
+  {
+    "name": "greedy-failure-2",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1200
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 900
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 1470
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 480
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 360
+        }
+      }
+    ],
+    "expected_total": 1260,
+    "greedy_total": 1470
+  },
+  {
+    "name": "greedy-failure-3",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1500
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 2000
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 2450
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 600
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 800
+        }
+      }
+    ],
+    "expected_total": 2100,
+    "greedy_total": 2450
+  },
+  {
+    "name": "greedy-failure-4",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 2500
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 750
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 2275
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 1000
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 300
+        }
+      }
+    ],
+    "expected_total": 1950,
+    "greedy_total": 2275
+  },
+  {
+    "name": "greedy-failure-5",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 3333
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 2222
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 3888
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 1333
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 888
+        }
+      }
+    ],
+    "expected_total": 3334,
+    "greedy_total": 3888
+  },
+  {
+    "name": "greedy-failure-6",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 4800
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 5100
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 6930
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 1920
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 2040
+        }
+      }
+    ],
+    "expected_total": 5940,
+    "greedy_total": 6930
+  },
+  {
+    "name": "greedy-failure-7",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 777
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 1301
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 1454
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 310
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 520
+        }
+      }
+    ],
+    "expected_total": 1248,
+    "greedy_total": 1454
+  },
+  {
+    "name": "greedy-failure-8",
+    "lines": [
+      {
+        "sku": "A",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 9999
+      },
+      {
+        "sku": "B",
+        "category": "c",
+        "quantity": 1,
+        "unit_price_minor": 3333
+      }
+    ],
+    "rules": [
+      {
+        "id": "X-bundle",
+        "promotion_type": "bundle",
+        "priority": 1,
+        "discount": {
+          "quantity": 2,
+          "bundle_price_minor": 9332
+        }
+      },
+      {
+        "id": "Y-a",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "A"
+          ]
+        },
+        "discount": {
+          "amount_minor": 3999
+        }
+      },
+      {
+        "id": "Y-b",
+        "promotion_type": "item_fixed",
+        "priority": 2,
+        "eligibility": {
+          "skus": [
+            "B"
+          ]
+        },
+        "discount": {
+          "amount_minor": 1333
+        }
+      }
+    ],
+    "expected_total": 8000,
+    "greedy_total": 9332
+  },
+  {
+    "name": "authored-pricing-case-01",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 500
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 5
+        }
+      }
+    ],
+    "expected_total": 475
+  },
+  {
+    "name": "authored-pricing-case-02",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 637
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 6
+        }
+      }
+    ],
+    "expected_total": 599
+  },
+  {
+    "name": "authored-pricing-case-03",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 774
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 7
+        }
+      }
+    ],
+    "expected_total": 720
+  },
+  {
+    "name": "authored-pricing-case-04",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 911
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 8
+        }
+      }
+    ],
+    "expected_total": 839
+  },
+  {
+    "name": "authored-pricing-case-05",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 1048
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 9
+        }
+      }
+    ],
+    "expected_total": 954
+  },
+  {
+    "name": "authored-pricing-case-06",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 1185
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 10
+        }
+      }
+    ],
+    "expected_total": 1067
+  },
+  {
+    "name": "authored-pricing-case-07",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 1322
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 11
+        }
+      }
+    ],
+    "expected_total": 1177
+  },
+  {
+    "name": "authored-pricing-case-08",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 1459
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 12
+        }
+      }
+    ],
+    "expected_total": 1284
+  },
+  {
+    "name": "authored-pricing-case-09",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 1596
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 13
+        }
+      }
+    ],
+    "expected_total": 1389
+  },
+  {
+    "name": "authored-pricing-case-10",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 1733
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 14
+        }
+      }
+    ],
+    "expected_total": 1491
+  },
+  {
+    "name": "authored-pricing-case-11",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 1870
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 15
+        }
+      }
+    ],
+    "expected_total": 1590
+  },
+  {
+    "name": "authored-pricing-case-12",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2007
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 16
+        }
+      }
+    ],
+    "expected_total": 1686
+  },
+  {
+    "name": "authored-pricing-case-13",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2144
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 17
+        }
+      }
+    ],
+    "expected_total": 1780
+  },
+  {
+    "name": "authored-pricing-case-14",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2281
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 18
+        }
+      }
+    ],
+    "expected_total": 1871
+  },
+  {
+    "name": "authored-pricing-case-15",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2418
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 19
+        }
+      }
+    ],
+    "expected_total": 1959
+  },
+  {
+    "name": "authored-pricing-case-16",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2555
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 20
+        }
+      }
+    ],
+    "expected_total": 2044
+  },
+  {
+    "name": "authored-pricing-case-17",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2692
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 21
+        }
+      }
+    ],
+    "expected_total": 2127
+  },
+  {
+    "name": "authored-pricing-case-18",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2829
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 22
+        }
+      }
+    ],
+    "expected_total": 2207
+  },
+  {
+    "name": "authored-pricing-case-19",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 2966
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 23
+        }
+      }
+    ],
+    "expected_total": 2284
+  },
+  {
+    "name": "authored-pricing-case-20",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 3103
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 24
+        }
+      }
+    ],
+    "expected_total": 2359
+  },
+  {
+    "name": "authored-pricing-case-21",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 3240
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 25
+        }
+      }
+    ],
+    "expected_total": 2430
+  },
+  {
+    "name": "authored-pricing-case-22",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 3377
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 26
+        }
+      }
+    ],
+    "expected_total": 2499
+  },
+  {
+    "name": "authored-pricing-case-23",
+    "lines": [
+      {
+        "sku": "sku",
+        "category": "cat",
+        "quantity": 1,
+        "unit_price_minor": 3514
+      }
+    ],
+    "rules": [
+      {
+        "id": "discount",
+        "promotion_type": "item_percentage",
+        "discount": {
+          "percent": 27
+        }
+      }
+    ],
+    "expected_total": 2566
+  }
+]

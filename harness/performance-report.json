@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-08",
+  "environment": "local Python 3.12, Uvicorn, SQLite; Docker unavailable",
+  "cart_lines": 30,
+  "active_rules": 500,
+  "requests": 1,
+  "status_code": 503,
+  "latency_ms": 394.4,
+  "response": {
+    "detail": "pricing generated 2814 candidate actions; limit is 800"
+  }
+}

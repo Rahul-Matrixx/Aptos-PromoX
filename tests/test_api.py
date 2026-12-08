@@ -31,6 +31,8 @@ def test_published_versions_quote_replay_and_redemption(monkeypatch):
             assert create.status_code == 201
             published = client.post("/promotions/publish")
             assert published.status_code == 201 and published.json()["version"] == 1
+            assert client.get("/promotions/versions").json()[0]["version"] == 1
+            assert client.get("/promotions/versions/1").status_code == 200
             body = {"customer_id":"c1","lines":[{"sku":"a","category":"c","quantity":1,"unit_price_minor":1000}]}
             quote = client.post("/pricing/quote", json=body)
             assert quote.status_code == 201

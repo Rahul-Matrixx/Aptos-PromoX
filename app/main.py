@@ -87,6 +87,12 @@ def list_promotions(db: Session = Depends(get_db)):
     return [_promotion_out(r) for r in db.scalars(select(Promotion).order_by(Promotion.id))]
 
 
+@app.get("/promotions/versions")
+def list_versions(db: Session = Depends(get_db)):
+    rows = db.scalars(select(RuleVersion).order_by(desc(RuleVersion.version))).all()
+    return [{"version": r.version, "count": len(r.rules), "created_at": r.created_at} for r in rows]
+
+
 @app.get("/promotions/{promotion_id}")
 def get_promotion(promotion_id: str, db: Session = Depends(get_db)):
     row = db.get(Promotion, promotion_id)
@@ -141,12 +147,6 @@ def publish_promotions(db: Session = Depends(get_db)):
     except Exception:
         db.rollback()
         raise
-
-
-@app.get("/promotions/versions")
-def list_versions(db: Session = Depends(get_db)):
-    rows = db.scalars(select(RuleVersion).order_by(desc(RuleVersion.version))).all()
-    return [{"version": r.version, "count": len(r.rules), "created_at": r.created_at} for r in rows]
 
 
 @app.get("/promotions/versions/{version}")
